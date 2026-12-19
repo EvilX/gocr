@@ -32,18 +32,34 @@ export function notificationText(text, maxLength = NOTIFY_MAX_LENGTH) {
 }
 
 // ---------------------------------------------------------------------------
-// Panel indicator — overrides _onButtonPress so our button-press-event handler
-// is not blocked by PanelMenu.Button's own handler (which returns EVENT_STOP
-// via Clutter's boolean-handled accumulator, suppressing all later handlers).
+// Panel indicator — the right button toggles the popup menu, any other button
+// is reported through the onCapture callback.
 // ---------------------------------------------------------------------------
 const GcrIndicator = GObject.registerClass(
 class GcrIndicator extends PanelMenu.Button {
-    _init() {
-        super._init(0.0, 'GOCR', true); // true = no popup menu
-    }
+    _init({gicon, onCapture, onSettings}) {
+        super._init(0.5, 'GOCR');
 
-    _onButtonPress(_actor, _event) {
-        return Clutter.EVENT_PROPAGATE; // let our connected handler run
+        this.add_child(new St.Icon({gicon, style_class: 'system-status-icon'}));
+
+        // PanelMenu.Button opens the menu on a click with any button;
+        // turn that off so that only the right button does it.
+        this._clickGesture.set_enabled(false);
+
+        this.menu.addAction(_('Select'), () => {
+            // Release the menu's input grab before the overlay takes its own
+            this.menu.close();
+            onCapture();
+        }, gicon);
+        this.menu.addAction(_('Settings'), onSettings, 'emblem-system-symbolic');
+
+        this.connect('button-press-event', (_actor, event) => {
+            if (event.get_button() === Clutter.BUTTON_SECONDARY)
+                this.menu.toggle();
+            else
+                onCapture();
+            return Clutter.EVENT_STOP;
+        });
     }
 });
 
@@ -165,15 +181,10 @@ export default class GOCRExtension extends Extension {
         this._settings = this.getSettings();
 
         // Panel indicator button
-        this._indicator = new GcrIndicator();
-        const icon = new St.Icon({
-            gicon: Gio.icon_new_for_string(`${this.path}/icons/gocr.svg`),
-            style_class: 'system-status-icon',
-        });
-        this._indicator.add_child(icon);
-        this._indicatorPressId = this._indicator.connect('button-press-event', () => {
-            this._startCapture('ocr');
-            return Clutter.EVENT_STOP;
+        this._indicator = new GcrIndicator({
+            gicon: Gio.icon_new_for_string(`${this.path}/icons/gocr-symbolic.svg`),
+            onCapture: () => this._startCapture('ocr'),
+            onSettings: () => this.openPreferences(),
         });
         Main.panel.addToStatusArea('gocr', this._indicator);
         this._indicator.visible = this._settings.get_boolean('show-indicator');
@@ -215,10 +226,6 @@ export default class GOCRExtension extends Extension {
         Main.wm.removeKeybinding('screenshot-shortcut');
 
         if (this._indicator) {
-            if (this._indicatorPressId) {
-                this._indicator.disconnect(this._indicatorPressId);
-                this._indicatorPressId = null;
-            }
             this._indicator.destroy();
             this._indicator = null;
         }

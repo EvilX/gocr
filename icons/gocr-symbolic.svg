@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Symbolic icon: GNOME Shell overrides the fill color, so use filled paths only, no strokes -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- Rounded rectangle frame -->
+  <path fill="white" fill-rule="evenodd"
+        d="M 4 0.25 H 12 A 3.75 3.75 0 0 1 15.75 4 V 12 A 3.75 3.75 0 0 1 12 15.75 H 4 A 3.75 3.75 0 0 1 0.25 12 V 4 A 3.75 3.75 0 0 1 4 0.25 Z
+           M 4 1.75 A 2.25 2.25 0 0 0 1.75 4 V 12 A 2.25 2.25 0 0 0 4 14.25 H 12 A 2.25 2.25 0 0 0 14.25 12 V 4 A 2.25 2.25 0 0 0 12 1.75 Z"/>
+  <!-- Letter T: horizontal bar + vertical stem -->
+  <path fill="white" d="M 4 4 H 12 V 5.8 H 9.1 V 12.5 H 6.9 V 5.8 H 4 Z"/>
+</svg>

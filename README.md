@@ -13,7 +13,7 @@
 - **OCR**: drag a rectangle over the screen, the recognized text goes to the clipboard and is shown in a notification
 - **Screenshot**: copy the selected area to the clipboard as a PNG image (notification with a thumbnail)
 - Configurable keyboard shortcuts and Tesseract language(s), e.g. `rus+eng`
-- Optional Top Bar icon that starts OCR on click
+- Optional Top Bar icon: click starts OCR, right-click opens a menu (**Select**, **Settings**)
 - No external clipboard tools: works on Wayland and X11 out of the box
 
 ## Requirements
@@ -54,7 +54,7 @@ After installing or updating, log out and log back in so GNOME Shell loads the n
 
 | Action | Default shortcut | Result |
 |---|---|---|
-| OCR — recognize text | **Super + Shift + T** or click the Top Bar icon | Recognized text copied to clipboard |
+| OCR — recognize text | **Super + Shift + T** or click the Top Bar icon (or right-click it → **Select**) | Recognized text copied to clipboard |
 | Screenshot — copy as image | **Alt + Shift + T** | Image copied to clipboard (paste into GIMP, Telegram, etc.) |
 | Cancel selection | **Escape** | — |
 
@@ -62,7 +62,7 @@ Click and drag to draw a rectangle over any area of the screen. After you releas
 
 ## Settings
 
-Open the preferences window via the **Extensions** app or:
+Open the preferences window by right-clicking the Top Bar icon → **Settings**, via the **Extensions** app, or:
 
 ```bash
 gnome-extensions prefs gocr@leonid.nasedkin
@@ -126,7 +126,7 @@ The workflow checks that the tag matches `metadata.json` and creates a GitHub re
 ├── prefs.js           Preferences UI (libadwaita)
 ├── stylesheet.css     Overlay and selection styles
 ├── metadata.json      Extension metadata
-├── icons/gocr.svg     Top Bar icon
+├── icons/gocr-symbolic.svg  Top Bar icon
 ├── schemas/           GSettings schema
 ├── po/                Translation sources (.po)
 ├── install.sh         Install into ~/.local/share/gnome-shell/extensions
