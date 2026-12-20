@@ -16,9 +16,7 @@ const MODIFIER_KEYVALS = new Set([
     Gdk.KEY_ISO_Level3_Shift,
 ]);
 
-// ---------------------------------------------------------------------------
 // ShortcutRow — Adw.ActionRow that captures a keyboard shortcut inline
-// ---------------------------------------------------------------------------
 const ShortcutRow = GObject.registerClass(
 class ShortcutRow extends Adw.ActionRow {
     _init(title, settings, settingsKey) {
@@ -116,9 +114,6 @@ class ShortcutRow extends Adw.ActionRow {
     }
 });
 
-// ---------------------------------------------------------------------------
-// Preferences window
-// ---------------------------------------------------------------------------
 export default class GOCRPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
@@ -129,7 +124,6 @@ export default class GOCRPreferences extends ExtensionPreferences {
         });
         window.add(page);
 
-        // --- Appearance --------------------------------------------------
         const appearanceGroup = new Adw.PreferencesGroup({title: _('Appearance')});
         page.add(appearanceGroup);
 
@@ -139,7 +133,6 @@ export default class GOCRPreferences extends ExtensionPreferences {
         settings.bind('show-indicator', indicatorRow, 'active', Gio.SettingsBindFlags.DEFAULT);
         appearanceGroup.add(indicatorRow);
 
-        // --- Keyboard shortcut -------------------------------------------
         const shortcutGroup = new Adw.PreferencesGroup({
             title: _('Keyboard Shortcut'),
             description: _('Click the row, then press the desired key combination'),
@@ -153,7 +146,6 @@ export default class GOCRPreferences extends ExtensionPreferences {
             new ShortcutRow(_('Copy Screenshot to Clipboard'), settings, 'screenshot-shortcut')
         );
 
-        // --- OCR language -------------------------------------------------
         const ocrGroup = new Adw.PreferencesGroup({title: _('Recognition')});
         page.add(ocrGroup);
 

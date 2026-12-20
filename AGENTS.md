@@ -8,7 +8,7 @@ GOCR is a GNOME Shell extension (UUID `gocr@leonid.nasedkin`, GNOME Shell 50–5
 
 | File | Role |
 |---|---|
-| `extension.js` | `GOCRExtension` (enable/disable, keybindings, capture pipeline), `SelectionOverlay`, `GcrIndicator`, pure helpers `selectionRect`, `notificationText` |
+| `extension.js` | `GOCRExtension` (enable/disable, Top Bar icon and menu, keybindings, capture pipeline), `SelectionOverlay` |
 | `prefs.js` | libadwaita preferences window, `ShortcutRow` for capturing accelerators |
 | `schemas/org.gnome.shell.extensions.gocr.gschema.xml` | Settings: `capture-shortcut`, `screenshot-shortcut`, `show-indicator`, `ocr-language` |
 | `po/ru.po`, `po/POTFILES` | Russian translation and the list of translatable sources |

@@ -11,61 +11,6 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {Extension, gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-const NOTIFY_MAX_LENGTH = 200;
-
-// Normalizes a drag from (x0, y0) to (x1, y1) into a rounded rectangle.
-// Returns null if the area is too small to be an intentional selection.
-export function selectionRect(x0, y0, x1, y1, minSize = 5) {
-    const x = Math.round(Math.min(x0, x1));
-    const y = Math.round(Math.min(y0, y1));
-    const width = Math.round(Math.abs(x1 - x0));
-    const height = Math.round(Math.abs(y1 - y0));
-
-    if (width < minSize || height < minSize)
-        return null;
-    return {x, y, width, height};
-}
-
-// Shortens recognized text for the notification body.
-export function notificationText(text, maxLength = NOTIFY_MAX_LENGTH) {
-    return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
-}
-
-// ---------------------------------------------------------------------------
-// Panel indicator — the right button toggles the popup menu, any other button
-// is reported through the onCapture callback.
-// ---------------------------------------------------------------------------
-const GcrIndicator = GObject.registerClass(
-class GcrIndicator extends PanelMenu.Button {
-    _init({gicon, onCapture, onSettings}) {
-        super._init(0.5, 'GOCR');
-
-        this.add_child(new St.Icon({gicon, style_class: 'system-status-icon'}));
-
-        // PanelMenu.Button opens the menu on a click with any button;
-        // turn that off so that only the right button does it.
-        this._clickGesture.set_enabled(false);
-
-        this.menu.addAction(_('Select'), () => {
-            // Release the menu's input grab before the overlay takes its own
-            this.menu.close();
-            onCapture();
-        }, gicon);
-        this.menu.addAction(_('Settings'), onSettings, 'emblem-system-symbolic');
-
-        this.connect('button-press-event', (_actor, event) => {
-            if (event.get_button() === Clutter.BUTTON_SECONDARY)
-                this.menu.toggle();
-            else
-                onCapture();
-            return Clutter.EVENT_STOP;
-        });
-    }
-});
-
-// ---------------------------------------------------------------------------
-// Selection overlay — lets the user drag a rectangle over the screen
-// ---------------------------------------------------------------------------
 const SelectionOverlay = GObject.registerClass({
     Signals: {
         'area-selected': {
@@ -88,14 +33,12 @@ const SelectionOverlay = GObject.registerClass({
             style_class: 'gocr-overlay',
         });
 
-        // Selection rectangle drawn on top of the dim overlay
         this._selBox = new St.Widget({
             style_class: 'gocr-selection',
             visible: false,
         });
         this.add_child(this._selBox);
 
-        // Hint label at the top center
         this._hint = new St.Label({
             style_class: 'gocr-hint',
             text: _('Select area — Escape to cancel'),
@@ -105,10 +48,7 @@ const SelectionOverlay = GObject.registerClass({
         );
         this.add_child(this._hint);
 
-        // Set crosshair cursor on this actor — reverts automatically on destroy
-        try {
-            this.set_cursor_type(Clutter.CursorType.CROSSHAIR ?? Clutter.CursorType.crosshair);
-        } catch (_e) {}
+        this.set_cursor_type(Clutter.CursorType.CROSSHAIR);
 
         this._startX = 0;
         this._startY = 0;
@@ -154,10 +94,13 @@ const SelectionOverlay = GObject.registerClass({
 
         this._dragging = false;
         const [x, y] = event.get_coords();
-        const rect = selectionRect(this._startX, this._startY, x, y);
+        const x1 = Math.round(Math.min(x, this._startX));
+        const y1 = Math.round(Math.min(y, this._startY));
+        const w  = Math.round(Math.abs(x - this._startX));
+        const h  = Math.round(Math.abs(y - this._startY));
 
-        if (rect)
-            this.emit('area-selected', rect.x, rect.y, rect.width, rect.height);
+        if (w > 4 && h > 4)
+            this.emit('area-selected', x1, y1, w, h);
         else
             this.emit('cancelled');
 
@@ -171,20 +114,29 @@ const SelectionOverlay = GObject.registerClass({
     }
 });
 
-// ---------------------------------------------------------------------------
-// Extension
-// ---------------------------------------------------------------------------
 export default class GOCRExtension extends Extension {
 
     enable() {
         this.initTranslations();
         this._settings = this.getSettings();
 
-        // Panel indicator button
-        this._indicator = new GcrIndicator({
-            gicon: Gio.icon_new_for_string(`${this.path}/icons/gocr-symbolic.svg`),
-            onCapture: () => this._startCapture('ocr'),
-            onSettings: () => this.openPreferences(),
+        const gicon = Gio.icon_new_for_string(`${this.path}/icons/gocr-symbolic.svg`);
+        this._indicator = new PanelMenu.Button(0.5, 'GOCR');
+        this._indicator.add_child(new St.Icon({gicon, style_class: 'system-status-icon'}));
+        this._indicator.menu.addAction(_('Select'), () => {
+            this._indicator.menu.close();
+            this._startCapture('ocr');
+        }, gicon);
+        this._indicator.menu.addAction(_('Settings'), () => this.openPreferences(), 'emblem-system-symbolic');
+
+        // Open the menu with the right button only
+        this._indicator._clickGesture.set_enabled(false);
+        this._indicator.connect('button-press-event', (_actor, event) => {
+            if (event.get_button() === Clutter.BUTTON_SECONDARY)
+                this._indicator.menu.toggle();
+            else
+                this._startCapture('ocr');
+            return Clutter.EVENT_STOP;
         });
         Main.panel.addToStatusArea('gocr', this._indicator);
         this._indicator.visible = this._settings.get_boolean('show-indicator');
@@ -193,7 +145,6 @@ export default class GOCRExtension extends Extension {
                 this._indicator.visible = this._settings.get_boolean('show-indicator');
         });
 
-        // Keyboard shortcuts
         Main.wm.addKeybinding(
             'capture-shortcut',
             this._settings,
@@ -217,6 +168,11 @@ export default class GOCRExtension extends Extension {
         this._captureInProgress = false;
         this._removeOverlay();
 
+        if (this._sleepId) {
+            GLib.source_remove(this._sleepId);
+            this._sleepId = null;
+        }
+
         if (this._showIndicatorId) {
             this._settings.disconnect(this._showIndicatorId);
             this._showIndicatorId = null;
@@ -233,34 +189,25 @@ export default class GOCRExtension extends Extension {
         this._settings = null;
     }
 
-    // -----------------------------------------------------------------------
-    // Overlay management
-    // -----------------------------------------------------------------------
-
     _startCapture(action = 'ocr') {
         if (this._overlay || this._captureInProgress)
             return;
 
         this._overlay = new SelectionOverlay();
-        this._overlayAreaId = this._overlay.connect('area-selected', (_o, x, y, w, h) => {
+        this._overlay.connect('area-selected', (_o, x, y, w, h) => {
             const task = action === 'screenshot'
                 ? this._copyScreenshot(x, y, w, h)
                 : this._captureArea(x, y, w, h);
             task.catch(e => Main.notify(_('GOCR — Error'), String(e)));
         });
-        this._overlayCancelId = this._overlay.connect('cancelled', () => this._removeOverlay());
+        this._overlay.connect('cancelled', () => this._removeOverlay());
 
         Main.layoutManager.addTopChrome(this._overlay);
 
-        this._modalPushed = Main.pushModal(this._overlay);
-        if (!this._modalPushed) {
-            this._removeOverlay();
-            return;
-        }
-
+        this._grab = Main.pushModal(this._overlay);
         this._overlay.grab_key_focus();
 
-        // Listen for Escape on the stage — reliable regardless of overlay focus
+        // Escape must work even if the overlay loses key focus
         this._stageKeyId = global.stage.connect('key-press-event', (_s, event) => {
             if (event.get_key_symbol() === Clutter.KEY_Escape) {
                 this._removeOverlay();
@@ -271,34 +218,19 @@ export default class GOCRExtension extends Extension {
     }
 
     _removeOverlay() {
-        if (this._stageKeyId) {
-            try { global.stage.disconnect(this._stageKeyId); } catch (_e) {}
-            this._stageKeyId = null;
-        }
-
         if (!this._overlay)
             return;
 
-        if (this._overlayAreaId) {
-            try { this._overlay.disconnect(this._overlayAreaId); } catch (_e) {}
-            this._overlayAreaId = null;
-        }
-        if (this._overlayCancelId) {
-            try { this._overlay.disconnect(this._overlayCancelId); } catch (_e) {}
-            this._overlayCancelId = null;
-        }
-        if (this._modalPushed) {
-            try { Main.popModal(this._overlay); } catch (_e) {}
-            this._modalPushed = false;
-        }
-        try { Main.layoutManager.removeChrome(this._overlay); } catch (_e) {}
-        try { this._overlay.destroy(); } catch (_e) {}
+        global.stage.disconnect(this._stageKeyId);
+        this._stageKeyId = null;
+
+        Main.popModal(this._grab);
+        this._grab = null;
+
+        Main.layoutManager.removeChrome(this._overlay);
+        this._overlay.destroy();
         this._overlay = null;
     }
-
-    // -----------------------------------------------------------------------
-    // Capture → OCR → clipboard pipeline
-    // -----------------------------------------------------------------------
 
     async _captureArea(x, y, w, h) {
         this._removeOverlay();
@@ -315,11 +247,10 @@ export default class GOCRExtension extends Extension {
             const trimmed = text.trim();
 
             if (trimmed) {
-                // Core purpose: write OCR-recognised text to clipboard (write-only, no read)
                 St.Clipboard.get_default().set_text(
                     St.ClipboardType.CLIPBOARD, trimmed
                 );
-                Main.notify('GOCR', notificationText(trimmed));
+                Main.notify('GOCR', trimmed.length > 200 ? trimmed.slice(0, 200) + '…' : trimmed);
             } else {
                 Main.notify('GOCR', _('Text not detected'));
             }
@@ -350,12 +281,10 @@ export default class GOCRExtension extends Extension {
                 );
             });
 
-            // Write PNG bytes directly to clipboard — no external tools needed
             St.Clipboard.get_default().set_content(
                 St.ClipboardType.CLIPBOARD, 'image/png', bytes
             );
 
-            // Notification with thumbnail
             const thumbPath = `${GLib.get_user_cache_dir()}/gocr_screenshot.png`;
             try {
                 Gio.File.new_for_path(tmpFile).copy(
@@ -387,37 +316,27 @@ export default class GOCRExtension extends Extension {
         source.addNotification(notification);
     }
 
-    // Take a screenshot using Shell.Screenshot (internal class, no D-Bus required).
-    // GNOME 50 API: screenshot_area(x, y, w, h, GOutputStream, callback)
     _screenshotArea(x, y, w, h, filename) {
         return new Promise((resolve, reject) => {
-            try {
-                const shot = new Shell.Screenshot();
-                const file = Gio.File.new_for_path(filename);
-                const stream = file.replace(null, false, Gio.FileCreateFlags.NONE, null);
+            const shot = new Shell.Screenshot();
+            const stream = Gio.File.new_for_path(filename)
+                .replace(null, false, Gio.FileCreateFlags.NONE, null);
 
-                shot.screenshot_area(x, y, w, h, stream, (_obj, result) => {
-                    try {
-                        const ret = shot.screenshot_area_finish(result);
-                        try { stream.close(null); } catch (_e) {}
-                        // finish returns [ok] or [ok, area] depending on version
-                        const ok = Array.isArray(ret) ? ret[0] : !!ret;
-                        if (ok)
-                            resolve();
-                        else
-                            reject(new Error(_('Screenshot failed')));
-                    } catch (e) {
-                        try { stream.close(null); } catch (_e) {}
-                        reject(e);
-                    }
-                });
-            } catch (e) {
-                reject(e);
-            }
+            shot.screenshot_area(x, y, w, h, stream, (_obj, result) => {
+                try {
+                    stream.close(null);
+                    const [ok] = shot.screenshot_area_finish(result);
+                    if (ok)
+                        resolve();
+                    else
+                        reject(new Error(_('Screenshot failed')));
+                } catch (e) {
+                    reject(e);
+                }
+            });
         });
     }
 
-    // Run tesseract and return stdout as a string
     _runTesseract(filename) {
         return new Promise((resolve, reject) => {
             const lang = this._settings?.get_string('ocr-language') ?? 'rus+eng';
@@ -448,11 +367,12 @@ export default class GOCRExtension extends Extension {
     }
 
     _sleep(ms) {
-        return new Promise(resolve =>
-            GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+        return new Promise(resolve => {
+            this._sleepId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+                this._sleepId = null;
                 resolve();
                 return GLib.SOURCE_REMOVE;
-            })
-        );
+            });
+        });
     }
 }
