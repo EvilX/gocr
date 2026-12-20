@@ -3,7 +3,7 @@
     "description": "Copy text from anything on your screen: images, videos, PDFs, or apps that don't let you select text. Drag a rectangle over an area, and the text recognized by Tesseract OCR goes straight to the clipboard. You can also copy the area as an image.\n\n• Start from the Top Bar icon or with a keyboard shortcut (Super+Shift+T for text, Alt+Shift+T for an image)\n• Right-click the icon for the menu and settings\n• Choose one or more recognition languages\n• Recognition runs locally on your computer\n\nRequires Tesseract and its language data:\nFedora: sudo dnf install tesseract\nUbuntu/Debian: sudo apt install tesseract-ocr\n\nThe default languages are Russian and English (rus+eng). Install the data for both or change the language in the settings.",
     "uuid": "gocr@leonid.nasedkin",
     "shell-version": ["50", "51"],
-    "version": 6,
+    "version": 7,
     "url": "https://github.com/EvilX/gocr",
     "settings-schema": "org.gnome.shell.extensions.gocr",
     "gettext-domain": "gocr@leonid.nasedkin"
